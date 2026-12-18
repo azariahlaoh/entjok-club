@@ -133,3 +133,5 @@ grant execute on function public.entjok_board(), public.entjok_join(text,text),
   public.entjok_staff(text), public.entjok_set_status(text,bigint,text),
   public.entjok_staff_add(text,text,text), public.entjok_set_rooms(text,int),
   public.entjok_clear_finished(text) to anon, authenticated;
+
+-- 2026-12-18: English error messages; position counts called guests too (see migration entjok_english_messages)

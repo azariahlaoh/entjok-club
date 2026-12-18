@@ -1,144 +1,154 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Entjok Club – Antrian</title>
+<title>The Entjok Club – live queue</title>
+<meta name="description" content="Join the walk-in waitlist at The Entjok Club and see your place in the live queue.">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Italiana&family=Nunito+Sans:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>The Entjok Club</h1>
+      <p class="welcome">Here's the live queue. We'll call your name when a room is ready.</p>
+      <div class="figs">
+        <div class="fig"><b id="fWait">—</b><span>waiting now</span></div>
+        <div class="fig"><b id="fCalled">—</b><span>being called</span></div>
+        <div class="fig"><b id="fTime">—</b><span>rough wait for a new guest</span></div>
+      </div>
+    </div>
+    <img class="logo" src="logo.jpg" alt="The Entjok Club logo" width="300" height="300">
+  </div>
+</header>
+
 <main>
-  <h1>💆 The Entjok Club</h1>
-  <div class="sub">Antrian walk-in · daftar sendiri dari HP</div>
+  <div class="wrap board">
+    <section id="joinSec" style="margin-bottom:40px">
+      <h2>Join the waitlist</h2>
+      <form class="panel" id="join">
+        <div><label for="nama">Nama</label><input id="nama" maxlength="60" autocomplete="name" required></div>
+        <div><label for="cool">Cool</label><input id="cool" maxlength="60"></div>
+        <button class="primary full" id="joinBtn">Add me to the list</button>
+        <p class="hint" id="joinErr" role="alert" hidden></p>
+      </form>
+    </section>
 
-  <section class="card ticket" id="ticket" hidden>
-    <h2 id="tLabel">Nomor kamu</h2>
-    <div class="count"><b id="tPos">–</b><span id="tOf"></span></div>
-    <div class="status" id="tMsg"></div>
-    <div class="bar" id="tBar"><i id="tFill"></i></div>
-    <div class="dt" id="tName"></div>
-  </section>
+    <section id="placeSec" style="margin-bottom:40px" hidden>
+      <div class="panel place" id="place" aria-live="polite">
+        <p class="ok-msg" id="okMsg" hidden></p>
+        <div class="hint" id="pLabel">Your place</div>
+        <div class="big" id="pPos">–</div>
+        <div class="nm" id="pName"></div>
+        <div class="meta" id="pLine"></div>
+      </div>
+    </section>
 
-  <section class="card">
-    <div class="count"><b id="total">–</b><span>orang menunggu</span></div>
-    <div class="bar" id="bar"><i id="fill"></i></div>
-    <div class="status" id="status">Memuat data…</div>
-    <div class="chips" id="chips"></div>
-  </section>
-
-  <section class="card" id="joinCard">
-    <h2>Masuk antrian</h2>
-    <form id="join">
-      <label for="nama">Nama</label>
-      <input id="nama" maxlength="60" autocomplete="name" required>
-      <label for="cool">Cool</label>
-      <input id="cool" maxlength="60">
-      <button class="btn" id="joinBtn">Masuk antrian</button>
-    </form>
-    <div class="err" id="joinErr" hidden></div>
-  </section>
-
-  <section class="card">
-    <h2>Antrian sekarang</h2>
-    <ol id="list"><li class="empty">Memuat…</li></ol>
-  </section>
-
-  <div class="foot" id="updated"></div>
+    <section>
+      <h2>Live queue</h2>
+      <label for="find">Find your name</label>
+      <input id="find" placeholder="Type your name to highlight your place" autocomplete="off" style="margin-bottom:14px">
+      <ol class="q" id="list"><li class="qc empty">Loading the queue…</li></ol>
+      <p class="note" id="updated"></p>
+      <p class="note">This page updates on its own. When your card turns green, please come to the front desk. Names are shortened for privacy.</p>
+    </section>
+  </div>
 </main>
+<div class="foot"><a href="staff">Staff view</a></div>
+
 <script src="config.js"></script>
 <script src="api.js"></script>
 <script>
-const KEY = "entjok_ticket";
-let ticket = JSON.parse(localStorage.getItem(KEY) || "null");
-let last = null;
+{
+  const KEY = "entjok_ticket";
+  let ticket = null;
+  try { ticket = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
+  let last = null, okT = null, goneT = null;
 
-function render(d) {
-  last = d;
-  const q = d.queue, rooms = d.rooms || 1;
-  const waiting = q.filter((x) => x.status === "waiting");
-  const called = q.filter((x) => x.status === "called");
-  $("total").textContent = waiting.length;
-  $("fill").style.width = Math.min(100, waiting.length * 10) + "%";
-  $("bar").classList.toggle("ok", waiting.length === 0);
-  const st = $("status");
-  st.classList.toggle("ok", waiting.length === 0);
-  st.textContent = waiting.length === 0 ? "✅ Lagi kosong, langsung masuk!" : `Perkiraan tunggu buat yang baru daftar: ${waitText(waiting.length, rooms)}`;
-  $("chips").innerHTML =
-    `<span class="chip waiting"><span class="dot"></span>Menunggu<b>${waiting.length}</b></span>` +
-    `<span class="chip called"><span class="dot"></span>Dipanggil<b>${called.length}</b></span>` +
-    `<span class="chip seated"><span class="dot"></span>Ruangan buka<b>${rooms}</b></span>`;
-
-  let n = 0;
-  $("list").innerHTML = q.length
-    ? q.map((x) => {
-        const me = ticket && ticket.id === x.id ? " me" : "";
-        if (x.status === "called") return `<li class="called big${me}"><div><div class="nm">${esc(x.name)}</div><div class="dt">Silakan ke front desk</div></div><span class="tag">Dipanggil</span></li>`;
-        n++;
-        return `<li class="waiting${me}"><div><div class="nm">${n}. ${esc(x.name)}${me ? " (kamu)" : ""}</div><div class="dt">${waitText(n - 1, rooms)}</div></div><span class="tag">Menunggu</span></li>`;
-      }).join("")
-    : `<li class="empty">Belum ada antrian. Jadi yang pertama!</li>`;
-
-  renderTicket(q, rooms);
-  $("updated").textContent = "Update otomatis tiap 10 detik · terakhir " + clock(d.updatedAt);
-}
-
-function renderTicket(q, rooms) {
-  const box = $("ticket");
-  if (!ticket) { box.hidden = true; $("joinCard").hidden = false; return; }
-  const me = q.find((x) => x.id === ticket.id);
-  box.hidden = false;
-  $("joinCard").hidden = !!me;
-  box.classList.remove("called");
-  $("tName").textContent = ticket.name;
-  if (!me) {
-    $("tLabel").textContent = "Terima kasih";
-    $("tPos").textContent = "🙏"; $("tOf").textContent = "";
-    $("tMsg").textContent = "Kamu sudah tidak ada di antrian. Selamat menikmati!";
-    $("tFill").style.width = "100%"; $("tBar").classList.add("ok");
-    setTimeout(() => { localStorage.removeItem(KEY); ticket = null; if (last) render(last); }, 15000);
-    return;
+  function render(d) {
+    last = d;
+    const q = d.queue, rooms = d.rooms || 1;
+    figures(q, rooms);
+    let ahead = 0;
+    const find = $("find").value.trim().toLowerCase();
+    $("list").innerHTML = q.length
+      ? q.map((x, i) => {
+          let line;
+          if (x.status === "called") line = "Please come to the front desk";
+          else { line = ahead === 0 ? "Next up" : `About ${dur(waitMin(ahead, rooms))} to go`; ahead++; }
+          const me = (ticket && ticket.id === x.id) || (find && x.name.toLowerCase().includes(find));
+          return `<li class="qc ${x.status}${me ? " me" : ""}"><span class="badge" aria-label="Position ${i + 1}">${i + 1}</span><div class="who"><div class="nm">${esc(x.name)}${ticket && ticket.id === x.id ? " (you)" : ""}</div><div class="meta">${line}</div></div></li>`;
+        }).join("")
+      : `<li class="qc empty">No one is waiting right now.</li>`;
+    $("updated").textContent = `Updated ${clock(d.updatedAt)}. This page refreshes on its own.`;
+    renderPlace(q, rooms);
   }
-  if (me.status === "called") {
-    box.classList.add("called");
-    $("tLabel").textContent = "Giliran kamu!";
-    $("tPos").textContent = "✓"; $("tOf").textContent = "";
-    $("tMsg").textContent = "Silakan ke front desk sekarang";
-    $("tFill").style.width = "100%"; $("tBar").classList.add("ok");
-    if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
-    return;
+
+  function renderPlace(q, rooms) {
+    if (!ticket) { $("placeSec").hidden = true; $("joinSec").hidden = false; return; }
+    const i = q.findIndex((x) => x.id === ticket.id);
+    const box = $("place");
+    $("placeSec").hidden = false;
+    $("joinSec").hidden = i >= 0;
+    $("pName").textContent = ticket.name;
+    box.classList.toggle("called", i >= 0 && q[i].status === "called");
+    if (i < 0) {
+      $("pLabel").textContent = "Thanks for visiting";
+      $("pPos").textContent = "✓";
+      $("pLine").textContent = "You're no longer in the queue.";
+      if (!goneT) goneT = setTimeout(() => { try { localStorage.removeItem(KEY); } catch {} ticket = null; goneT = null; if (last) render(last); }, 15000);
+      return;
+    }
+    $("pPos").textContent = i + 1;
+    if (q[i].status === "called") {
+      $("pLabel").textContent = "It's your turn";
+      $("pLine").textContent = "Please come to the front desk";
+      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+      return;
+    }
+    const ahead = q.slice(0, i).filter((x) => x.status === "waiting").length;
+    $("pLabel").textContent = "Your place";
+    $("pLine").textContent = ahead === 0 ? "Next up" : `About ${dur(waitMin(ahead, rooms))} to go`;
   }
-  const waiting = q.filter((x) => x.status === "waiting");
-  const pos = waiting.findIndex((x) => x.id === me.id) + 1;
-  $("tLabel").textContent = "Nomor kamu";
-  $("tPos").textContent = pos;
-  $("tOf").textContent = `/ ${waiting.length} antrian`;
-  $("tMsg").textContent = pos === 1 ? "Kamu berikutnya!" : `Perkiraan tunggu ${waitText(pos - 1, rooms)}`;
-  $("tBar").classList.remove("ok");
-  $("tFill").style.width = Math.round(((waiting.length - pos + 1) / waiting.length) * 100) + "%";
+
+  async function load() {
+    try { render(await rpc("entjok_board")); }
+    catch (e) {
+      ["fWait", "fCalled", "fTime"].forEach((id) => ($(id).textContent = "—"));
+      $("list").innerHTML = `<li class="qc empty">We can't show the queue here right now. Please ask at the front desk for your place in line.</li>`;
+    }
+  }
+
+  $("join").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("joinBtn");
+    btn.disabled = true; $("joinErr").hidden = true;
+    try {
+      const r = await rpc("entjok_join", { p_nama: $("nama").value, p_cool: $("cool").value });
+      ticket = { id: r.id, name: r.name };
+      try { localStorage.setItem(KEY, JSON.stringify(ticket)); } catch {}
+      $("join").reset();
+      await load();
+      const pos = last ? last.queue.findIndex((x) => x.id === r.id) + 1 : r.position;
+      $("okMsg").textContent = `You're on the list, ${sentence(r.name)} You're number ${pos || r.position}.`;
+      $("okMsg").hidden = false;
+      clearTimeout(okT); okT = setTimeout(() => ($("okMsg").hidden = true), 8000);
+      $("placeSec").scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (err) { $("joinErr").textContent = err.message; $("joinErr").hidden = false; }
+    btn.disabled = false;
+  });
+
+  $("find").addEventListener("input", () => last && render(last));
+  load();
+  setInterval(load, 10000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 }
-
-async function load() {
-  try { render(await rpc("entjok_board")); }
-  catch (e) { $("status").textContent = ""; $("list").innerHTML = `<li class="err">Gagal memuat data: ${esc(e.message)}</li>`; }
-}
-
-$("join").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const btn = $("joinBtn"); btn.disabled = true; $("joinErr").hidden = true;
-  try {
-    const r = await rpc("entjok_join", { p_nama: $("nama").value, p_cool: $("cool").value });
-    ticket = { id: r.id, name: r.name };
-    localStorage.setItem(KEY, JSON.stringify(ticket));
-    $("join").reset();
-    await load();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } catch (err) { $("joinErr").textContent = err.message; $("joinErr").hidden = false; }
-  btn.disabled = false;
-});
-
-load();
-setInterval(load, 10000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>
