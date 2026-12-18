@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Entjok Club – Antrian</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>💆 The Entjok Club</h1>
+  <div class="sub">Antrian walk-in · daftar sendiri dari HP</div>
+
+  <section class="card ticket" id="ticket" hidden>
+    <h2 id="tLabel">Nomor kamu</h2>
+    <div class="count"><b id="tPos">–</b><span id="tOf"></span></div>
+    <div class="status" id="tMsg"></div>
+    <div class="bar" id="tBar"><i id="tFill"></i></div>
+    <div class="dt" id="tName"></div>
+  </section>
+
+  <section class="card">
+    <div class="count"><b id="total">–</b><span>orang menunggu</span></div>
+    <div class="bar" id="bar"><i id="fill"></i></div>
+    <div class="status" id="status">Memuat data…</div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="card" id="joinCard">
+    <h2>Masuk antrian</h2>
+    <form id="join">
+      <label for="nama">Nama</label>
+      <input id="nama" maxlength="60" autocomplete="name" required>
+      <label for="cool">Cool</label>
+      <input id="cool" maxlength="60">
+      <button class="btn" id="joinBtn">Masuk antrian</button>
+    </form>
+    <div class="err" id="joinErr" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>Antrian sekarang</h2>
+    <ol id="list"><li class="empty">Memuat…</li></ol>
+  </section>
+
+  <div class="foot" id="updated"></div>
+</main>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+const KEY = "entjok_ticket";
+let ticket = JSON.parse(localStorage.getItem(KEY) || "null");
+let last = null;
+
+function render(d) {
+  last = d;
+  const q = d.queue, rooms = d.rooms || 1;
+  const waiting = q.filter((x) => x.status === "waiting");
+  const called = q.filter((x) => x.status === "called");
+  $("total").textContent = waiting.length;
+  $("fill").style.width = Math.min(100, waiting.length * 10) + "%";
+  $("bar").classList.toggle("ok", waiting.length === 0);
+  const st = $("status");
+  st.classList.toggle("ok", waiting.length === 0);
+  st.textContent = waiting.length === 0 ? "✅ Lagi kosong, langsung masuk!" : `Perkiraan tunggu buat yang baru daftar: ${waitText(waiting.length, rooms)}`;
+  $("chips").innerHTML =
+    `<span class="chip waiting"><span class="dot"></span>Menunggu<b>${waiting.length}</b></span>` +
+    `<span class="chip called"><span class="dot"></span>Dipanggil<b>${called.length}</b></span>` +
+    `<span class="chip seated"><span class="dot"></span>Ruangan buka<b>${rooms}</b></span>`;
+
+  let n = 0;
+  $("list").innerHTML = q.length
+    ? q.map((x) => {
+        const me = ticket && ticket.id === x.id ? " me" : "";
+        if (x.status === "called") return `<li class="called big${me}"><div><div class="nm">${esc(x.name)}</div><div class="dt">Silakan ke front desk</div></div><span class="tag">Dipanggil</span></li>`;
+        n++;
+        return `<li class="waiting${me}"><div><div class="nm">${n}. ${esc(x.name)}${me ? " (kamu)" : ""}</div><div class="dt">${waitText(n - 1, rooms)}</div></div><span class="tag">Menunggu</span></li>`;
+      }).join("")
+    : `<li class="empty">Belum ada antrian. Jadi yang pertama!</li>`;
+
+  renderTicket(q, rooms);
+  $("updated").textContent = "Update otomatis tiap 10 detik · terakhir " + clock(d.updatedAt);
+}
+
+function renderTicket(q, rooms) {
+  const box = $("ticket");
+  if (!ticket) { box.hidden = true; $("joinCard").hidden = false; return; }
+  const me = q.find((x) => x.id === ticket.id);
+  box.hidden = false;
+  $("joinCard").hidden = !!me;
+  box.classList.remove("called");
+  $("tName").textContent = ticket.name;
+  if (!me) {
+    $("tLabel").textContent = "Terima kasih";
+    $("tPos").textContent = "🙏"; $("tOf").textContent = "";
+    $("tMsg").textContent = "Kamu sudah tidak ada di antrian. Selamat menikmati!";
+    $("tFill").style.width = "100%"; $("tBar").classList.add("ok");
+    setTimeout(() => { localStorage.removeItem(KEY); ticket = null; if (last) render(last); }, 15000);
+    return;
+  }
+  if (me.status === "called") {
+    box.classList.add("called");
+    $("tLabel").textContent = "Giliran kamu!";
+    $("tPos").textContent = "✓"; $("tOf").textContent = "";
+    $("tMsg").textContent = "Silakan ke front desk sekarang";
+    $("tFill").style.width = "100%"; $("tBar").classList.add("ok");
+    if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+    return;
+  }
+  const waiting = q.filter((x) => x.status === "waiting");
+  const pos = waiting.findIndex((x) => x.id === me.id) + 1;
+  $("tLabel").textContent = "Nomor kamu";
+  $("tPos").textContent = pos;
+  $("tOf").textContent = `/ ${waiting.length} antrian`;
+  $("tMsg").textContent = pos === 1 ? "Kamu berikutnya!" : `Perkiraan tunggu ${waitText(pos - 1, rooms)}`;
+  $("tBar").classList.remove("ok");
+  $("tFill").style.width = Math.round(((waiting.length - pos + 1) / waiting.length) * 100) + "%";
+}
+
+async function load() {
+  try { render(await rpc("entjok_board")); }
+  catch (e) { $("status").textContent = ""; $("list").innerHTML = `<li class="err">Gagal memuat data: ${esc(e.message)}</li>`; }
+}
+
+$("join").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("joinBtn"); btn.disabled = true; $("joinErr").hidden = true;
+  try {
+    const r = await rpc("entjok_join", { p_nama: $("nama").value, p_cool: $("cool").value });
+    ticket = { id: r.id, name: r.name };
+    localStorage.setItem(KEY, JSON.stringify(ticket));
+    $("join").reset();
+    await load();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (err) { $("joinErr").textContent = err.message; $("joinErr").hidden = false; }
+  btn.disabled = false;
+});
+
+load();
+setInterval(load, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

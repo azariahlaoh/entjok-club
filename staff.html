@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>The Entjok Club – Staff</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>💆 The Entjok Club · Staff</h1>
+  <div class="sub">Kelola antrian walk-in</div>
+
+  <section class="card" id="login">
+    <h2>Masuk staff</h2>
+    <form id="pinForm">
+      <label for="pin">PIN staff</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+      <button class="btn">Masuk</button>
+    </form>
+    <div class="err" id="pinErr" hidden></div>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <div class="count"><b id="total">–</b><span>menunggu</span></div>
+      <div class="bar" id="bar"><i id="fill"></i></div>
+      <div class="status" id="status"></div>
+      <div class="row" style="margin-top:16px">
+        <div><div class="nm">Ruangan buka</div><div class="dt">Dipakai untuk perkiraan waktu tunggu</div></div>
+        <div class="stepper"><button id="rMinus" aria-label="Kurangi">−</button><b id="rooms">–</b><button id="rPlus" aria-label="Tambah">+</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Tambah tamu</h2>
+      <form id="add">
+        <label for="nama">Nama</label>
+        <input id="nama" maxlength="60" required>
+        <label for="cool">Cool</label>
+        <input id="cool" maxlength="60">
+        <button class="btn" id="addBtn">Masukkan ke antrian</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Antrian</h2>
+      <ol id="list"></ol>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2 style="margin:0">Selesai hari ini</h2><span class="dt" id="finCount"></span></div>
+      <ol id="fin" style="margin-top:8px"></ol>
+      <button class="btn ghost" id="clear" style="margin-top:12px">Hapus daftar selesai</button>
+    </section>
+
+    <div class="foot"><a href="./" target="_blank">Buka halaman tamu</a> · <a href="#" id="logout">Keluar</a> · <span id="updated"></span></div>
+  </div>
+  <div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="undo">Undo</button></div>
+</main>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+let pin = localStorage.getItem("entjok_pin") || "";
+let data = null, undoAct = null, toastT = null, clearArmed = false;
+const LABEL = { waiting: "Menunggu", called: "Dipanggil", seated: "Selesai", noshow: "Tidak datang", removed: "Dihapus" };
+
+async function load() {
+  try {
+    data = await rpc("entjok_staff", { p_pin: pin });
+    $("login").hidden = true; $("app").hidden = false;
+    render();
+  } catch (e) {
+    if (/PIN/.test(e.message)) { localStorage.removeItem("entjok_pin"); pin = ""; $("app").hidden = true; $("login").hidden = false; if (e.shown) return; }
+    else $("updated").textContent = "Gagal memuat: " + e.message;
+    throw e;
+  }
+}
+
+function render() {
+  const q = data.queue, rooms = data.rooms;
+  const waiting = q.filter((x) => x.status === "waiting");
+  $("total").textContent = waiting.length;
+  $("rooms").textContent = rooms;
+  $("fill").style.width = Math.min(100, waiting.length * 10) + "%";
+  $("bar").classList.toggle("ok", waiting.length === 0);
+  $("status").textContent = waiting.length ? `Tamu baru menunggu ${waitText(waiting.length, rooms)}` : "Antrian kosong";
+  let n = 0;
+  $("list").innerHTML = q.length ? q.map((x) => {
+    const pos = x.status === "waiting" ? `${++n}. ` : "";
+    const info = [x.cool && `Cool: ${esc(x.cool)}`, `daftar ${clock(x.created_at)}`, x.called_at && `dipanggil ${clock(x.called_at)}`].filter(Boolean).join(" · ");
+    const acts = x.status === "waiting"
+      ? `<button class="go" data-a="called">Panggil</button><button data-a="seated">Masuk</button><button data-a="removed">Hapus</button>`
+      : `<button class="ok" data-a="seated">Masuk</button><button data-a="waiting">Balik antri</button><button data-a="noshow">Tidak datang</button>`;
+    return `<li class="${x.status}${x.status === "called" ? " big" : ""}" data-id="${x.id}" data-s="${x.status}"><div><div class="nm">${pos}${esc(x.nama)}</div><div class="dt">${info}</div></div><div class="acts">${acts}</div></li>`;
+  }).join("") : `<li class="empty">Belum ada antrian</li>`;
+  const f = data.finished;
+  $("finCount").textContent = f.length ? `${f.length} orang` : "";
+  $("fin").innerHTML = f.length ? f.map((x) => `<li class="${x.status}" data-id="${x.id}" data-s="${x.status}"><div><div class="nm">${esc(x.nama)}</div><div class="dt">${[x.cool && `Cool: ${esc(x.cool)}`, clock(x.done_at)].filter(Boolean).join(" · ")}</div></div><div class="acts"><span class="tag">${LABEL[x.status]}</span><button data-a="waiting">Balikin</button></div></li>`).join("") : `<li class="empty">Belum ada</li>`;
+  $("clear").hidden = !f.length;
+  $("updated").textContent = "update " + clock(data.updatedAt);
+}
+
+function toast(msg, undo) {
+  undoAct = undo; $("toastMsg").textContent = msg; $("undo").hidden = !undo; $("toast").hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => ($("toast").hidden = true), 6000);
+}
+
+async function setStatus(id, status, prev, name) {
+  await rpc("entjok_set_status", { p_pin: pin, p_id: id, p_status: status });
+  await load();
+  toast(`${name}: ${LABEL[status]}`, () => setStatus(id, prev, status, name));
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const li = b.closest("li"); const id = +li.dataset.id;
+  const name = li.querySelector(".nm").textContent.replace(/^\d+\.\s*/, "");
+  b.disabled = true;
+  try { await setStatus(id, b.dataset.a, li.dataset.s, name); } catch (err) { toast(err.message); }
+  b.disabled = false;
+});
+
+$("undo").onclick = async () => { $("toast").hidden = true; const u = undoAct; undoAct = null; if (u) { try { await u(); } catch (err) { toast(err.message); } } };
+
+$("pinForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("pinErr").hidden = true;
+  pin = $("pin").value;
+  try { await load(); localStorage.setItem("entjok_pin", pin); $("pin").value = ""; }
+  catch (err) { $("pinErr").textContent = err.message; $("pinErr").hidden = false; }
+});
+
+$("add").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("addBtn").disabled = true;
+  try {
+    const r = await rpc("entjok_staff_add", { p_pin: pin, p_nama: $("nama").value, p_cool: $("cool").value });
+    $("add").reset(); await load(); toast(`${r.name} nomor ${r.position}`);
+  } catch (err) { toast(err.message); }
+  $("addBtn").disabled = false;
+});
+
+async function rooms(d) {
+  try { await rpc("entjok_set_rooms", { p_pin: pin, p_rooms: data.rooms + d }); await load(); } catch (err) { toast(err.message); }
+}
+$("rMinus").onclick = () => rooms(-1);
+$("rPlus").onclick = () => rooms(1);
+
+$("clear").onclick = async () => {
+  if (!clearArmed) { clearArmed = true; $("clear").textContent = "Yakin? Tap sekali lagi"; setTimeout(() => { clearArmed = false; $("clear").textContent = "Hapus daftar selesai"; }, 4000); return; }
+  clearArmed = false; $("clear").textContent = "Hapus daftar selesai";
+  try { await rpc("entjok_clear_finished", { p_pin: pin }); await load(); toast("Daftar selesai dihapus"); } catch (err) { toast(err.message); }
+};
+
+$("logout").onclick = (e) => { e.preventDefault(); localStorage.removeItem("entjok_pin"); location.reload(); };
+
+if (pin) load().catch(() => {});
+setInterval(() => { if (pin && !$("app").hidden) load().catch(() => {}); }, 5000);
+</script>
+</body>
+</html>
