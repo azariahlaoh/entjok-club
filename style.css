@@ -106,3 +106,42 @@ summary { font-weight: 700; cursor: pointer; min-height: 44px; display: flex; al
   .figs { justify-content: center; gap: 14px 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .qc { transition: none; } }
+
+/* ---- Polish pass ---- */
+/* Numbers in Nunito Sans: Italiana's digits read poorly */
+.fig b, .badge, .place .big, .stepper b { font-family: var(--body); font-weight: 800; font-variant-numeric: tabular-nums; }
+header { background: radial-gradient(circle at 88% 50%, var(--called) 0, transparent 34%), var(--head); }
+header .wrap { padding-block: clamp(24px, 4vw, 48px); }
+.logo { box-shadow: 0 12px 36px rgba(74, 90, 60, .18); border: 4px solid var(--head); }
+.figs { gap: 10px; }
+.fig { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; min-width: 104px; }
+.fig b { font-size: 30px; line-height: 1.15; }
+.fig span { font-size: 13px; }
+.panel { box-shadow: 0 1px 2px rgba(38, 48, 31, .05); }
+.qc { box-shadow: 0 1px 3px rgba(38, 48, 31, .06); }
+.badge { font-size: 18px; }
+.board .badge { font-size: 22px; }
+.qc.called .who .meta { color: var(--primary); font-weight: 700; }
+
+/* Guest "your place" ticket */
+.place { background: var(--primary); color: #fff; border-radius: 20px; padding: 26px 22px; gap: 6px; box-shadow: 0 14px 34px rgba(74, 90, 60, .25); }
+.place .hint, .place .meta, .place .ok-msg { color: rgba(255, 255, 255, .85); }
+.place .ok-msg { font-size: 15px; }
+.place .big { font-size: 76px; line-height: 1; color: #fff; }
+.place .nm { font-size: 22px; }
+.place .of { font-size: 15px; opacity: .85; }
+.place .meta { font-size: 16px; }
+.place.called { background: var(--called); color: var(--ink); outline: 3px solid var(--sage); animation: pulse 1.6s ease-in-out infinite; }
+.place.called .hint, .place.called .meta, .place.called .ok-msg, .place.called .big { color: var(--ink); }
+.place .tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.place .tools button { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .35); color: #fff; }
+.place.called .tools button { background: var(--card); border-color: var(--line); color: var(--ink); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(111, 129, 96, .25); } }
+@media (prefers-reduced-motion: reduce) { .place.called { animation: none; } }
+@media (max-width: 619px) { .fig { min-width: 0; flex: 1 1 90px; padding: 8px 10px; } .fig b { font-size: 24px; } }
+/* Logo sits flat on the white header, no plate */
+header { background: var(--head); }
+.logo { box-shadow: none; border: 0; }
+@media (prefers-color-scheme: light) { .logo { mix-blend-mode: multiply; } }
+.fig span { display: block; line-height: 1.3; }
+@media (max-width: 619px) { .fig b { font-size: 22px; } .fig span { font-size: 12px; } .place .big { font-size: 64px; } }

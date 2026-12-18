@@ -30,6 +30,19 @@
 
 <main>
   <div class="wrap board">
+    <section id="placeSec" style="margin-bottom:40px" hidden>
+      <div class="panel place" id="place" aria-live="polite">
+        <p class="ok-msg" id="okMsg" hidden></p>
+        <div class="hint" id="pLabel">Your place</div>
+        <div class="big" id="pPos">–</div>
+        <div class="of" id="pOf"></div>
+        <div class="nm" id="pName"></div>
+        <div class="meta" id="pLine"></div>
+        <div class="tools"><button type="button" id="copyLink">Copy my queue link</button><button type="button" id="seeCard">Show me in the queue</button></div>
+        <p class="hint" id="linkHint">Save this page or the link: it always shows your place.</p>
+      </div>
+    </section>
+
     <section id="joinSec" style="margin-bottom:40px">
       <h2>Join the waitlist</h2>
       <form class="panel" id="join">
@@ -40,15 +53,6 @@
       </form>
     </section>
 
-    <section id="placeSec" style="margin-bottom:40px" hidden>
-      <div class="panel place" id="place" aria-live="polite">
-        <p class="ok-msg" id="okMsg" hidden></p>
-        <div class="hint" id="pLabel">Your place</div>
-        <div class="big" id="pPos">–</div>
-        <div class="nm" id="pName"></div>
-        <div class="meta" id="pLine"></div>
-      </div>
-    </section>
 
     <section>
       <h2>Live queue</h2>
@@ -70,6 +74,15 @@
   let ticket = null;
   try { ticket = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
   let last = null, okT = null, goneT = null;
+  // A personal link (?me=ID) brings the guest's place back on any phone or browser
+  const meParam = +new URLSearchParams(location.search).get("me");
+  if (meParam && (!ticket || ticket.id !== meParam)) ticket = { id: meParam, name: "" };
+  const myLink = () => `${location.origin}${location.pathname}?me=${ticket.id}`;
+  function saveTicket() {
+    try { localStorage.setItem(KEY, JSON.stringify(ticket)); } catch {}
+    history.replaceState(null, "", `?me=${ticket.id}`);
+  }
+  if (ticket) saveTicket();
 
   function render(d) {
     last = d;
@@ -82,8 +95,9 @@
           let line;
           if (x.status === "called") line = "Please come to the front desk";
           else { line = ahead === 0 ? "Next up" : `About ${dur(waitMin(ahead, rooms))} to go`; ahead++; }
-          const me = (ticket && ticket.id === x.id) || (find && x.name.toLowerCase().includes(find));
-          return `<li class="qc ${x.status}${me ? " me" : ""}"><span class="badge" aria-label="Position ${i + 1}">${i + 1}</span><div class="who"><div class="nm">${esc(x.name)}${ticket && ticket.id === x.id ? " (you)" : ""}</div><div class="meta">${line}</div></div></li>`;
+          const mine = ticket && ticket.id === x.id;
+          const me = mine || (find && x.name.toLowerCase().includes(find));
+          return `<li class="qc ${x.status}${me ? " me" : ""}${mine ? " mine" : ""}"><span class="badge" aria-label="Position ${i + 1}">${i + 1}</span><div class="who"><div class="nm">${esc(x.name)}${ticket && ticket.id === x.id ? " (you)" : ""}</div><div class="meta">${line}</div></div></li>`;
         }).join("")
       : `<li class="qc empty">No one is waiting right now.</li>`;
     $("updated").textContent = `Updated ${clock(d.updatedAt)}. This page refreshes on its own.`;
@@ -96,13 +110,15 @@
     const box = $("place");
     $("placeSec").hidden = false;
     $("joinSec").hidden = i >= 0;
+    if (i >= 0 && !ticket.name) { ticket.name = q[i].name; saveTicket(); }
     $("pName").textContent = ticket.name;
+    $("pOf").textContent = i >= 0 ? `of ${q.length} in the queue` : "";
     box.classList.toggle("called", i >= 0 && q[i].status === "called");
     if (i < 0) {
       $("pLabel").textContent = "Thanks for visiting";
       $("pPos").textContent = "✓";
       $("pLine").textContent = "You're no longer in the queue.";
-      if (!goneT) goneT = setTimeout(() => { try { localStorage.removeItem(KEY); } catch {} ticket = null; goneT = null; if (last) render(last); }, 15000);
+      if (!goneT) goneT = setTimeout(() => { try { localStorage.removeItem(KEY); } catch {} ticket = null; goneT = null; history.replaceState(null, "", location.pathname); if (last) render(last); }, 15000);
       return;
     }
     $("pPos").textContent = i + 1;
@@ -132,7 +148,7 @@
     try {
       const r = await rpc("entjok_join", { p_nama: $("nama").value, p_cool: $("cool").value });
       ticket = { id: r.id, name: r.name };
-      try { localStorage.setItem(KEY, JSON.stringify(ticket)); } catch {}
+      saveTicket();
       $("join").reset();
       await load();
       const pos = last ? last.queue.findIndex((x) => x.id === r.id) + 1 : r.position;
@@ -145,6 +161,12 @@
   });
 
   $("find").addEventListener("input", () => last && render(last));
+  $("copyLink").onclick = async () => {
+    try { await navigator.clipboard.writeText(myLink()); $("copyLink").textContent = "Link copied"; }
+    catch { $("linkHint").textContent = myLink(); }
+    setTimeout(() => ($("copyLink").textContent = "Copy my queue link"), 2500);
+  };
+  $("seeCard").onclick = () => document.querySelector("#list .qc.mine")?.scrollIntoView({ behavior: "smooth", block: "center" });
   load();
   setInterval(load, 10000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
