@@ -69,6 +69,16 @@
     </section>
   </div>
 </main>
+
+<div class="turn" id="turn" role="alertdialog" aria-labelledby="turnTitle" aria-describedby="turnText" hidden>
+  <div class="turn-in">
+    <div class="bell" aria-hidden="true">🔔</div>
+    <h2 id="turnTitle">It's your turn!</h2>
+    <p class="turn-name" id="turnName"></p>
+    <p class="turn-text" id="turnText">Please come to the front desk now</p>
+    <button type="button" id="turnAck">I'm on my way</button>
+  </div>
+</div>
 <div class="foot"><a href="staff">Staff view</a></div>
 
 <script src="config.js"></script>
@@ -106,18 +116,38 @@
       if (audio.state === "suspended") audio.resume();
     } catch {}
   }
-  function chime() {
+  // tones: [frequency Hz, start s, length s]
+  function play(tones, type = "sine", vol = 0.35) {
     if (!audio) return;
-    const t0 = audio.currentTime;
-    [880, 1175, 1568].forEach((f, i) => {
+    const t0 = audio.currentTime + 0.02;
+    tones.forEach(([f, at, len]) => {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = "sine"; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + i * 0.22);
-      g.gain.exponentialRampToValueAtTime(0.35, t0 + i * 0.22 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.22 + 0.6);
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.015);
+      g.gain.setValueAtTime(vol, t0 + at + len - 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
       o.connect(g).connect(audio.destination);
-      o.start(t0 + i * 0.22); o.stop(t0 + i * 0.22 + 0.65);
+      o.start(t0 + at); o.stop(t0 + at + len + 0.02);
     });
+  }
+  // Soft three-note chime (test sound, "you're next")
+  const chime = () => play([[880, 0, 0.5], [1175, 0.22, 0.5], [1568, 0.44, 0.7]]);
+  // Loud alarm: fast high-low beeps, then a rising sweep of three
+  const alarm = () => play([
+    [1319, 0, 0.14], [988, 0.18, 0.14], [1319, 0.36, 0.14], [988, 0.54, 0.14],
+    [1319, 0.72, 0.14], [988, 0.9, 0.14], [1047, 1.2, 0.18], [1319, 1.42, 0.18], [1760, 1.64, 0.35],
+  ], "square", 0.28);
+
+  // Keep the screen awake while the guest waits, so the page keeps running
+  let lock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !lock && "wakeLock" in navigator && document.visibilityState === "visible") {
+        lock = await navigator.wakeLock.request("screen");
+        lock.addEventListener("release", () => (lock = null));
+      } else if (!on && lock) { await lock.release(); lock = null; }
+    } catch {}
   }
   function notify(title, body) {
     try {
@@ -127,16 +157,21 @@
   }
   function startRinging() {
     if (ringT) return;
-    const ring = () => { chime(); if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); };
-    ring(); ringT = setInterval(ring, 6000);
+    const ring = () => { alarm(); if (navigator.vibrate) navigator.vibrate([600, 150, 600, 150, 600, 150, 1000]); };
+    ring(); ringT = setInterval(ring, 3000);
     let on = false;
-    blinkT = setInterval(() => { document.title = (on = !on) ? "🔔 It's your turn!" : TITLE; }, 1000);
-    notify("It's your turn at The Entjok Club", "Please come to the front desk.");
+    blinkT = setInterval(() => { document.title = (on = !on) ? "🔔 IT'S YOUR TURN!" : "⚠️ Come to the front desk"; }, 800);
+    notify("It's your turn at The Entjok Club", "Please come to the front desk now.");
     $("ack").hidden = false;
+    $("turnName").textContent = ticket ? ticket.name : "";
+    $("turn").hidden = false;
+    document.body.classList.add("ringing");
+    $("turnAck").focus();
   }
   function stopRinging() {
     clearInterval(ringT); clearInterval(blinkT); ringT = blinkT = null;
     document.title = TITLE; $("ack").hidden = true;
+    $("turn").hidden = true; document.body.classList.remove("ringing");
     if (navigator.vibrate) navigator.vibrate(0);
   }
   function alertState() {
@@ -144,8 +179,8 @@
     const on = ticket && ticket.alerts;
     $("alertBtn").hidden = !!on && n !== "default";
     $("alertHint").textContent = on
-      ? (n === "granted" ? "Alerts are on. We'll ring, vibrate and send a notification when it's your turn. Keep this page open."
-                         : "Sound and vibration are on. Keep this page open so we can ring you.")
+      ? (n === "granted" ? "Alerts are on. Your phone will ring, vibrate and flash when it's your turn. Keep this page open and your volume up."
+                         : "Alerts are on. Your phone will ring, vibrate and flash when it's your turn. Keep this page open and your volume up.")
       : "Tap to get a ring and vibration when it's your turn. Keep this page open.";
   }
   $("alertBtn").onclick = async () => {
@@ -154,9 +189,14 @@
       try { await Notification.requestPermission(); } catch {}
     }
     if (ticket) { ticket.alerts = true; saveTicket(); }
+    if (navigator.vibrate) navigator.vibrate(200);
+    keepAwake(true);
     alertState();
   };
-  $("ack").onclick = () => { stopRinging(); if (ticket) { ticket.ack = true; saveTicket(); } };
+  const ack = () => { stopRinging(); if (ticket) { ticket.ack = true; saveTicket(); } };
+  $("ack").onclick = ack;
+  $("turnAck").onclick = ack;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && ticket && ticket.alerts) keepAwake(true); });
   // Any tap on the page re-arms sound after a reload
   addEventListener("pointerdown", unlockAudio, { once: true });
 
@@ -195,7 +235,7 @@
     $("cancelBtn").hidden = i < 0 || !ticket.token;
     $("alertBox").hidden = i < 0 || called;
     if (i < 0) {
-      stopRinging();
+      stopRinging(); keepAwake(false);
       $("pLabel").textContent = "Thanks for visiting";
       $("pPos").textContent = "✓";
       $("pLine").textContent = "You're no longer in the queue.";
@@ -217,6 +257,7 @@
     $("pLine").textContent = ahead === 0 ? "Next up" : `About ${dur(waitMin(ahead, rooms))} to go`;
     if (ahead === 0 && !ticket.nextNotified) {
       ticket.nextNotified = true; saveTicket();
+      chime(); if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
       notify("You're next at The Entjok Club", "Please stay close to the front desk.");
     }
     alertState();

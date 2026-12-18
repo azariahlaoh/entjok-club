@@ -151,3 +151,25 @@ header { background: var(--head); }
 .place .ack { justify-self: center; margin-top: 10px; background: var(--primary); border-color: var(--primary); color: #fff; min-width: 220px; font-size: 16px; min-height: 52px; }
 .place .tools #cancelBtn { background: transparent; border-color: rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .9); }
 .place.called .tools #cancelBtn { background: var(--card); color: var(--muted); border-color: var(--line); }
+
+/* ---- "It's your turn" full-screen alert ---- */
+:root { --coral: #FF5A36; --amber: #FFB020; --alert-ink: #2A1205; }
+.turn { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--alert-ink); background: var(--coral); animation: flash .7s steps(1, end) infinite; }
+.turn-in { display: grid; gap: 10px; justify-items: center; max-width: 520px; }
+.turn .bell { font-size: 96px; line-height: 1; animation: ring .5s ease-in-out infinite alternate; }
+.turn h2 { font: 800 clamp(40px, 11vw, 72px)/1 var(--body); margin: 6px 0 0; text-transform: none; animation: zoom .6s ease-in-out infinite alternate; }
+.turn-name { font: 800 26px/1.2 var(--body); margin: 0; }
+.turn-text { font: 700 19px/1.4 var(--body); margin: 0 0 14px; }
+.turn button { background: var(--alert-ink); color: #fff; border: 0; min-height: 64px; min-width: 260px; border-radius: 16px; font: 800 20px var(--body); box-shadow: 0 8px 0 rgba(0, 0, 0, .25); }
+@keyframes flash { 0% { background: var(--coral); } 50% { background: var(--amber); } }
+@keyframes zoom { from { transform: scale(1); } to { transform: scale(1.14); } }
+@keyframes ring { from { transform: scale(1) rotate(-14deg); } to { transform: scale(1.35) rotate(14deg); } }
+body.ringing { overflow: hidden; }
+/* The ticket card when called: amber, zooming */
+.place.called { background: #FFE2A6; outline: 4px solid var(--coral); animation: zoomCard .7s ease-in-out infinite alternate; }
+.place.called .ack { background: var(--coral); border-color: var(--coral); color: var(--alert-ink); }
+@keyframes zoomCard { from { transform: scale(1); } to { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) {
+  .turn, .turn .bell, .turn h2, .place.called { animation: none; }
+}
+.turn .bell { width: 150px; height: 150px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 84px; box-shadow: 0 0 0 10px rgba(255, 255, 255, .35); }
