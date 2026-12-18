@@ -38,7 +38,12 @@
         <div class="of" id="pOf"></div>
         <div class="nm" id="pName"></div>
         <div class="meta" id="pLine"></div>
-        <div class="tools"><button type="button" id="copyLink">Copy my queue link</button><button type="button" id="seeCard">Show me in the queue</button></div>
+        <button type="button" class="ack" id="ack" hidden>I'm on my way</button>
+        <div class="alerts" id="alertBox">
+          <button type="button" class="alertBtn" id="alertBtn">🔔 Turn on alerts</button>
+          <p class="hint" id="alertHint">Tap to get a ring and vibration when it's your turn. Keep this page open.</p>
+        </div>
+        <div class="tools"><button type="button" id="copyLink">Copy my queue link</button><button type="button" id="seeCard">Show me in the queue</button><button type="button" id="cancelBtn">Cancel my place</button></div>
         <p class="hint" id="linkHint">Save this page or the link: it always shows your place.</p>
       </div>
     </section>
@@ -73,17 +78,89 @@
   const KEY = "entjok_ticket";
   let ticket = null;
   try { ticket = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
-  let last = null, okT = null, goneT = null;
-  // A personal link (?me=ID) brings the guest's place back on any phone or browser
-  const meParam = +new URLSearchParams(location.search).get("me");
-  if (meParam && (!ticket || ticket.id !== meParam)) ticket = { id: meParam, name: "" };
-  const myLink = () => `${location.origin}${location.pathname}?me=${ticket.id}`;
+  let last = null, okT = null, goneT = null, cancelArmed = false, cancelT = null;
+
+  // A personal link (?me=ID&k=TOKEN) brings the guest's place back on any phone or browser
+  const params = new URLSearchParams(location.search);
+  const meParam = +params.get("me"), kParam = params.get("k") || "";
+  if (meParam && (!ticket || ticket.id !== meParam)) ticket = { id: meParam, name: "", token: kParam };
+  if (ticket && kParam && !ticket.token) ticket.token = kParam;
+  const myLink = () => `${location.origin}${location.pathname}?me=${ticket.id}${ticket.token ? `&k=${ticket.token}` : ""}`;
   function saveTicket() {
     try { localStorage.setItem(KEY, JSON.stringify(ticket)); } catch {}
-    history.replaceState(null, "", `?me=${ticket.id}`);
+    history.replaceState(null, "", myLink().slice(location.origin.length));
+  }
+  function dropTicket() {
+    try { localStorage.removeItem(KEY); } catch {}
+    ticket = null;
+    history.replaceState(null, "", location.pathname);
   }
   if (ticket) saveTicket();
 
+  /* ---------- Alerts: sound, vibration, notification, blinking tab ---------- */
+  let audio = null, ringT = null, blinkT = null;
+  const TITLE = document.title;
+  function unlockAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+    } catch {}
+  }
+  function chime() {
+    if (!audio) return;
+    const t0 = audio.currentTime;
+    [880, 1175, 1568].forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + i * 0.22 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.22 + 0.6);
+      o.connect(g).connect(audio.destination);
+      o.start(t0 + i * 0.22); o.stop(t0 + i * 0.22 + 0.65);
+    });
+  }
+  function notify(title, body) {
+    try {
+      if ("Notification" in window && Notification.permission === "granted")
+        new Notification(title, { body, icon: "icon.png", tag: "entjok-turn", renotify: true, requireInteraction: true });
+    } catch {}
+  }
+  function startRinging() {
+    if (ringT) return;
+    const ring = () => { chime(); if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); };
+    ring(); ringT = setInterval(ring, 6000);
+    let on = false;
+    blinkT = setInterval(() => { document.title = (on = !on) ? "🔔 It's your turn!" : TITLE; }, 1000);
+    notify("It's your turn at The Entjok Club", "Please come to the front desk.");
+    $("ack").hidden = false;
+  }
+  function stopRinging() {
+    clearInterval(ringT); clearInterval(blinkT); ringT = blinkT = null;
+    document.title = TITLE; $("ack").hidden = true;
+    if (navigator.vibrate) navigator.vibrate(0);
+  }
+  function alertState() {
+    const n = "Notification" in window ? Notification.permission : "unsupported";
+    const on = ticket && ticket.alerts;
+    $("alertBtn").hidden = !!on && n !== "default";
+    $("alertHint").textContent = on
+      ? (n === "granted" ? "Alerts are on. We'll ring, vibrate and send a notification when it's your turn. Keep this page open."
+                         : "Sound and vibration are on. Keep this page open so we can ring you.")
+      : "Tap to get a ring and vibration when it's your turn. Keep this page open.";
+  }
+  $("alertBtn").onclick = async () => {
+    unlockAudio(); chime();
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch {}
+    }
+    if (ticket) { ticket.alerts = true; saveTicket(); }
+    alertState();
+  };
+  $("ack").onclick = () => { stopRinging(); if (ticket) { ticket.ack = true; saveTicket(); } };
+  // Any tap on the page re-arms sound after a reload
+  addEventListener("pointerdown", unlockAudio, { once: true });
+
+  /* ---------- Queue ---------- */
   function render(d) {
     last = d;
     const q = d.queue, rooms = d.rooms || 1;
@@ -97,7 +174,7 @@
           else { line = ahead === 0 ? "Next up" : `About ${dur(waitMin(ahead, rooms))} to go`; ahead++; }
           const mine = ticket && ticket.id === x.id;
           const me = mine || (find && x.name.toLowerCase().includes(find));
-          return `<li class="qc ${x.status}${me ? " me" : ""}${mine ? " mine" : ""}"><span class="badge" aria-label="Position ${i + 1}">${i + 1}</span><div class="who"><div class="nm">${esc(x.name)}${ticket && ticket.id === x.id ? " (you)" : ""}</div><div class="meta">${line}</div></div></li>`;
+          return `<li class="qc ${x.status}${me ? " me" : ""}${mine ? " mine" : ""}"><span class="badge" aria-label="Position ${i + 1}">${i + 1}</span><div class="who"><div class="nm">${esc(x.name)}${mine ? " (you)" : ""}</div><div class="meta">${line}</div></div></li>`;
         }).join("")
       : `<li class="qc empty">No one is waiting right now.</li>`;
     $("updated").textContent = `Updated ${clock(d.updatedAt)}. This page refreshes on its own.`;
@@ -105,7 +182,7 @@
   }
 
   function renderPlace(q, rooms) {
-    if (!ticket) { $("placeSec").hidden = true; $("joinSec").hidden = false; return; }
+    if (!ticket) { $("placeSec").hidden = true; $("joinSec").hidden = false; stopRinging(); return; }
     const i = q.findIndex((x) => x.id === ticket.id);
     const box = $("place");
     $("placeSec").hidden = false;
@@ -113,24 +190,36 @@
     if (i >= 0 && !ticket.name) { ticket.name = q[i].name; saveTicket(); }
     $("pName").textContent = ticket.name;
     $("pOf").textContent = i >= 0 ? `of ${q.length} in the queue` : "";
-    box.classList.toggle("called", i >= 0 && q[i].status === "called");
+    const called = i >= 0 && q[i].status === "called";
+    box.classList.toggle("called", called);
+    $("cancelBtn").hidden = i < 0 || !ticket.token;
+    $("alertBox").hidden = i < 0 || called;
     if (i < 0) {
+      stopRinging();
       $("pLabel").textContent = "Thanks for visiting";
       $("pPos").textContent = "✓";
       $("pLine").textContent = "You're no longer in the queue.";
-      if (!goneT) goneT = setTimeout(() => { try { localStorage.removeItem(KEY); } catch {} ticket = null; goneT = null; history.replaceState(null, "", location.pathname); if (last) render(last); }, 15000);
+      if (!goneT) goneT = setTimeout(() => { dropTicket(); goneT = null; if (last) render(last); }, 15000);
       return;
     }
     $("pPos").textContent = i + 1;
-    if (q[i].status === "called") {
+    if (called) {
       $("pLabel").textContent = "It's your turn";
       $("pLine").textContent = "Please come to the front desk";
-      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+      if (!ticket.ack) startRinging();
       return;
     }
+    // Sent back in line: allow a new alert next time
+    if (ticket.ack) { ticket.ack = false; saveTicket(); }
+    stopRinging();
     const ahead = q.slice(0, i).filter((x) => x.status === "waiting").length;
     $("pLabel").textContent = "Your place";
     $("pLine").textContent = ahead === 0 ? "Next up" : `About ${dur(waitMin(ahead, rooms))} to go`;
+    if (ahead === 0 && !ticket.nextNotified) {
+      ticket.nextNotified = true; saveTicket();
+      notify("You're next at The Entjok Club", "Please stay close to the front desk.");
+    }
+    alertState();
   }
 
   async function load() {
@@ -143,11 +232,12 @@
 
   $("join").addEventListener("submit", async (e) => {
     e.preventDefault();
+    unlockAudio(); // the tap on "Add me to the list" lets this page play sound later
     const btn = $("joinBtn");
     btn.disabled = true; $("joinErr").hidden = true;
     try {
       const r = await rpc("entjok_join", { p_nama: $("nama").value, p_cool: $("cool").value });
-      ticket = { id: r.id, name: r.name };
+      ticket = { id: r.id, name: r.name, token: r.token };
       saveTicket();
       $("join").reset();
       await load();
@@ -155,10 +245,28 @@
       $("okMsg").textContent = `You're on the list, ${sentence(r.name)} You're number ${pos || r.position}.`;
       $("okMsg").hidden = false;
       clearTimeout(okT); okT = setTimeout(() => ($("okMsg").hidden = true), 8000);
-      $("placeSec").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("placeSec").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) { $("joinErr").textContent = err.message; $("joinErr").hidden = false; }
     btn.disabled = false;
   });
+
+  $("cancelBtn").onclick = async () => {
+    const b = $("cancelBtn");
+    if (!cancelArmed) {
+      cancelArmed = true; b.textContent = "Tap again to cancel";
+      cancelT = setTimeout(() => { cancelArmed = false; b.textContent = "Cancel my place"; }, 4000);
+      return;
+    }
+    clearTimeout(cancelT); cancelArmed = false; b.disabled = true;
+    try {
+      await rpc("entjok_cancel", { p_id: ticket.id, p_token: ticket.token });
+      stopRinging(); dropTicket();
+      $("joinErr").textContent = "You've left the queue. You can join again any time.";
+      $("joinErr").hidden = false;
+      await load();
+    } catch (err) { $("linkHint").textContent = "Couldn't cancel right now. Please ask at the front desk."; }
+    b.disabled = false; b.textContent = "Cancel my place";
+  };
 
   $("find").addEventListener("input", () => last && render(last));
   $("copyLink").onclick = async () => {
@@ -167,8 +275,10 @@
     setTimeout(() => ($("copyLink").textContent = "Copy my queue link"), 2500);
   };
   $("seeCard").onclick = () => document.querySelector("#list .qc.mine")?.scrollIntoView({ behavior: "smooth", block: "center" });
+
   load();
-  setInterval(load, 10000);
+  // Check more often while someone is in line, so the call arrives fast
+  setInterval(load, 5000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 }
 </script>

@@ -135,3 +135,4 @@ grant execute on function public.entjok_board(), public.entjok_join(text,text),
   public.entjok_clear_finished(text) to anon, authenticated;
 
 -- 2026-12-18: English error messages; position counts called guests too (see migration entjok_english_messages)
+-- 2026-12-18: guest cancel (migration entjok_guest_cancel): token column, status 'cancelled', entjok_cancel(id, token)

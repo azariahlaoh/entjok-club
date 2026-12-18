@@ -117,7 +117,7 @@
     const f = data.finished;
     const seated = f.filter((x) => x.status === "seated").length;
     $("finSum").textContent = `Finished today (${seated} seated)`;
-    $("fin").innerHTML = f.map((x) => `<li><span><b>${esc(x.nama)}</b>${x.cool ? ` · ${esc(x.cool)}` : ""}</span><span class="st">${x.status === "seated" ? "Seated" : "Left"} · ${clock(x.done_at)}</span></li>`).join("");
+    $("fin").innerHTML = f.map((x) => `<li><span><b>${esc(x.nama)}</b>${x.cool ? ` · ${esc(x.cool)}` : ""}</span><span class="st">${{ seated: "Seated", cancelled: "Cancelled by guest" }[x.status] || "Left"} · ${clock(x.done_at)}</span></li>`).join("");
     $("clear").hidden = !f.length;
   }
 
