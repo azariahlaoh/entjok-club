@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basket 28 Dec – Rekap Peserta</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --line: #262b36; --text: #f2f4f8; --muted: #8b93a5;
+    --accent: #ff7a1a; --ok: #2fc77a; --youth: #4c8dff; --college: #ff9b3d; --cool: #a66bff; --luar: #8b93a5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .info { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+  .info b { color: var(--text); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  .count { display: flex; align-items: baseline; gap: 8px; }
+  .count b { font-size: 56px; line-height: 1; letter-spacing: -1px; }
+  .count span { color: var(--muted); font-size: 18px; }
+  .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 14px 0 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .6s ease; }
+  .bar.ok > i { background: var(--ok); }
+  .status { font-size: 14px; color: var(--muted); }
+  .status.ok { color: var(--ok); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip { font-size: 13px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: #11141a; }
+  .chip b { margin-left: 4px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c); }
+  .Youth { --c: var(--youth); } .College { --c: var(--college); } .Cool { --c: var(--cool); } .Luar { --c: var(--luar); }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  .nm { font-weight: 500; }
+  .dt { color: var(--muted); font-size: 13px; }
+  .tag { font-size: 12px; padding: 3px 10px; border-radius: 99px; color: var(--c); border: 1px solid var(--c); white-space: nowrap; }
+  .empty, .err { color: var(--muted); text-align: center; padding: 12px 0; }
+  .err { color: #ff6b6b; }
+  .btn { display: block; text-align: center; background: var(--accent); color: #111; font-weight: 700; padding: 14px; border-radius: 12px; text-decoration: none; }
+  .btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🏀 Basket 28 Dec</h1>
+  <div class="info"><span>📅 <b>Senin, 28 Des 2026</b></span><span>⏰ <b>18.00–20.00</b></span><span>📍 <b>Raffles Pondok Indah Court</b></span></div>
+
+  <section class="card">
+    <div class="count"><b id="total">–</b><span id="target">/ 15 minimal</span></div>
+    <div class="bar" id="bar"><i id="fill"></i></div>
+    <div class="status" id="status">Memuat data…</div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="card">
+    <a class="btn" href="https://forms.gle/AYAnuYFYcnnP2pXp6" target="_blank" rel="noopener">Daftar sekarang</a>
+  </section>
+
+  <section class="card">
+    <h2>Yang sudah daftar</h2>
+    <ol id="list"><li class="empty">Memuat…</li></ol>
+  </section>
+
+  <div class="foot" id="updated"></div>
+</main>
+
+<script>
+{
+  const SHEET = "1G-_x2ccIw2Az2CdBTbOnIsSTcv2tS6UvkjkZNA0rG-A";
+  const TARGET = 15;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // Small CSV parser (quoted fields, commas, newlines)
+  function parseCSV(t) {
+    const rows = []; let row = [], f = "", q = false;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === ",") { row.push(f); f = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+      else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+
+  // "HUDDLE YOUTH 🔵" -> Youth, "COOL 🟣" -> Cool, "Belum bergabung" -> Luar komunitas
+  function group(k) {
+    const s = (k || "").toLowerCase();
+    if (s.includes("youth")) return "Youth";
+    if (s.includes("college")) return "College";
+    if (s.includes("cool")) return "Cool";
+    return "Luar komunitas";
+  }
+  const cls = (g) => (g === "Luar komunitas" ? "Luar" : g);
+
+  function render(people) {
+    const total = people.length;
+    $("total").textContent = total;
+    $("target").textContent = `/ ${TARGET} minimal`;
+    $("fill").style.width = Math.min(100, Math.round((total / TARGET) * 100)) + "%";
+    const ok = total >= TARGET;
+    $("bar").classList.toggle("ok", ok);
+    $("status").classList.toggle("ok", ok);
+    $("status").textContent = ok ? `✅ Minimal ${TARGET} orang tercapai, jadi jalan!` : `Kurang ${TARGET - total} orang lagi biar jalan`;
+    const counts = { Youth: 0, College: 0, Cool: 0, "Luar komunitas": 0 };
+    people.forEach((p) => counts[p.group]++);
+    $("chips").innerHTML = Object.entries(counts).filter(([, n]) => n > 0)
+      .map(([g, n]) => `<span class="chip ${cls(g)}"><span class="dot"></span>${esc(g)}<b>${n}</b></span>`).join("");
+    $("list").innerHTML = total
+      ? people.map((p, i) => `<li class="${cls(p.group)}"><div><div class="nm">${i + 1}. ${esc(p.name)}</div>${p.detail ? `<div class="dt">${esc(p.detail)}</div>` : ""}</div><span class="tag">${esc(p.group)}</span></li>`).join("")
+      : `<li class="empty">Belum ada yang daftar. Jadi yang pertama!</li>`;
+    $("updated").textContent = "Update otomatis tiap 30 detik · terakhir " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function load() {
+    try {
+      const r = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?tqx=out:csv&t=${Date.now()}`, { cache: "no-store" });
+      if (!r.ok) throw new Error("Data belum bisa dibuka");
+      const rows = parseCSV(await r.text()).slice(1);
+      if (rows.some((x) => String(x[0]).startsWith("ERR"))) throw new Error("Rekap belum tersambung ke form");
+      // One entry per name: someone who fills the form twice counts once
+      const seen = new Set(), people = [];
+      for (const [name, kel, detail] of rows) {
+        const n = (name || "").trim(); if (!n) continue;
+        const key = n.toLowerCase().replace(/\s+/g, " ");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        people.push({ name: n, group: group(kel), detail: (detail || "").trim() });
+      }
+      render(people);
+    } catch (e) {
+      $("status").textContent = "";
+      $("list").innerHTML = `<li class="err">Gagal memuat data: ${esc(e.message)}</li>`;
+    }
+  }
+  load();
+  setInterval(load, 30000);
+}
+</script>
+</body>
+</html>
